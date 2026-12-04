@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>FieldGIS Pro — نظام الرصد الميداني</title>
+    <title>FieldGIS Pro — نظام الرصد والتقارير الميدانية</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -13,34 +12,59 @@
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
         .tab-content { display: none; }
         .tab-content.active { display: block; }
-        #map { height: 64vh; width: 100%; border-radius: 14px; z-index: 1; }
+        #map { height: 62vh; width: 100%; border-radius: 14px; z-index: 1; }
+
+        .std-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .std-table th, .std-table td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: right; vertical-align: top; }
+        .std-table th { background-color: #f1f5f9; color: #0f172a; font-weight: 700; width: 28%; }
+
         @media print {
-            body * { visibility: hidden; }
-            #printArea, #printArea * { visibility: visible; }
-            #printArea { position: fixed; inset: 0; background: white; padding: 20px; z-index: 9999; }
-            .no-print { display: none !important; }
+            @page { size: A4 portrait; margin: 12mm; }
+            body { background: #ffffff !important; padding: 0 !important; margin: 0 !important; }
+            body > header, body > main, body > nav, #editModal, .no-print { display: none !important; }
+            #reportModal {
+                position: static !important;
+                display: block !important;
+                background: #ffffff !important;
+                padding: 0 !important;
+                overflow: visible !important;
+            }
+            #reportModal > div {
+                max-width: 100% !important;
+                max-height: none !important;
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                overflow: visible !important;
+            }
+            .print-photo-img {
+                max-height: 260px !important;
+                width: auto !important;
+                max-width: 100% !important;
+                page-break-inside: avoid;
+            }
+            .print-block { page-break-inside: avoid; }
         }
     </style>
 </head>
 <body class="bg-slate-100 text-slate-800 pb-24">
 
     <!-- الشريط العلوي -->
-    <header class="bg-slate-900 text-white p-4 sticky top-0 z-30 shadow-md flex justify-between items-center">
+    <header class="bg-slate-900 text-white p-4 sticky top-0 z-30 shadow-md flex justify-between items-center no-print">
         <div class="flex items-center gap-2">
             <span id="recordCountBadge" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-3 py-1 rounded-full text-xs font-bold">0 سجل</span>
             <span id="netStatusBadge" class="bg-sky-500/20 text-sky-300 px-2.5 py-1 rounded-full text-[11px] font-bold">Offline Ready</span>
         </div>
         <div class="text-left">
-            <h1 class="font-bold text-base tracking-wide">FieldGIS Pro</h1>
-            <p class="text-[11px] text-slate-400">منظومة الرصد والتفتيش الميداني</p>
+            <h1 class="font-bold text-base">FieldGIS Pro</h1>
+            <p class="text-[11px] text-slate-400">منظومة الرصد والتقارير الميدانية</p>
         </div>
     </header>
 
-    <main class="p-4 max-w-lg mx-auto space-y-4">
+    <main class="p-4 max-w-lg mx-auto space-y-4 no-print">
 
         <!-- 1. تبويب رصد جديد -->
         <section id="tab-new" class="tab-content active space-y-4">
-            <!-- بطاقة الموقع الجغرافي -->
             <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
                 <div class="flex justify-between items-center mb-3">
                     <h2 class="font-bold text-sm text-slate-700">الإحداثيات الجغرافية (GPS)</h2>
@@ -65,21 +89,20 @@
                 </div>
             </div>
 
-            <!-- نموذج الإدخال الميداني -->
             <form id="inspectionForm" class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3.5">
                 <div class="flex justify-between items-center border-b pb-2">
-                    <h2 class="font-bold text-sm text-slate-700">استمارة الرصد الميداني</h2>
-                    <span id="previewReportId" class="font-mono text-[11px] font-bold text-slate-400">QRENV2026-001</span>
+                    <h2 class="font-bold text-sm text-slate-700">النموذج الميداني الستاندر</h2>
+                    <span id="previewReportId" class="font-mono text-[11px] font-bold text-slate-500">QRENV2026-001</span>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">النموذج الميداني (App / Form) *</label>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">النموذج / الفورمة *</label>
                     <select id="templateSelect" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm font-semibold"></select>
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-600 mb-1">اسم الموقع / المنشأة / العنوان *</label>
-                    <input type="text" id="siteName" required placeholder="مثال: مطعم أو محطة أو رقم منهول..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm">
+                    <input type="text" id="siteName" required placeholder="أدخل اسم الموقع أو المنشأة..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm">
                 </div>
 
                 <div>
@@ -91,7 +114,6 @@
                     </select>
                 </div>
 
-                <!-- منطقة الحقول الديناميكية الخاصة بكل نموذج -->
                 <div id="dynamicFieldsContainer" class="space-y-3 pt-1"></div>
 
                 <div class="grid grid-cols-1 gap-3 pt-1 border-t border-slate-100">
@@ -100,59 +122,61 @@
                         <input type="text" id="inspectorName" value="م. عبدالسلام محمد الشراري" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-600 mb-1">اسم المستلم / ممثل المنشأة أو المقاول</label>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">اسم المستلم / ممثل الجهة أو المقاول</label>
                         <input type="text" id="contractorName" placeholder="اختياري..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm">
                     </div>
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-600 mb-1">ملاحظات وتوصيات فنية</label>
-                    <textarea id="notes" rows="2" placeholder="اكتب أي ملاحظات ميدانية إضافية..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm"></textarea>
+                    <textarea id="notes" rows="2" placeholder="تفاصيل إضافية..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm"></textarea>
                 </div>
 
-                <!-- التوثيق بالصور والمرفقات -->
-                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
-                    <label class="block text-xs font-bold text-slate-700">التوثيق الميداني (صورة بعلامة مائية + مرفق)</label>
-                    <input type="file" id="photoInput" accept="image/*" capture="environment" class="w-full text-xs text-slate-500 file:ml-2 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white">
-                    <img id="photoPreview" class="hidden w-full rounded-xl border border-slate-300 shadow-sm" />
+                <!-- الصور والمرفقات -->
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">إضافة صور ميدانية (مع علامة مائية تلقائية)</label>
+                        <input type="file" id="photoInput" accept="image/*" capture="environment" multiple class="w-full text-xs text-slate-500 file:ml-2 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white">
+                        <div id="photosPreviewGrid" class="grid grid-cols-2 gap-2 mt-2"></div>
+                    </div>
 
-                    <div class="pt-1">
-                        <label class="block text-[11px] font-bold text-slate-500 mb-1">إرفاق ملف أو نموذج داعم (PDF / صورة / مستند)</label>
-                        <input type="file" id="attachmentInput" class="w-full text-xs text-slate-500 file:ml-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-200 file:text-slate-700">
+                    <div class="pt-2 border-t border-slate-200">
+                        <label class="block text-xs font-bold text-slate-600 mb-1">إرفاق ملف Word / PDF / مستند داعم</label>
+                        <input type="file" id="attachmentInput" accept=".pdf,.doc,.docx,image/*" class="w-full text-xs text-slate-500 file:ml-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-200 file:text-slate-700">
                         <p id="attachmentName" class="text-[11px] text-emerald-700 font-bold mt-1 hidden"></p>
                     </div>
                 </div>
 
-                <button type="submit" id="btnSubmitRecord" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-xl shadow-md active:scale-95 text-sm">
+                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-xl shadow-md active:scale-95 text-sm">
                     حفظ السجل في قاعدة البيانات
                 </button>
             </form>
         </section>
 
-        <!-- 2. تبويب الخريطة التفاعلية -->
+        <!-- 2. تبويب الخريطة -->
         <section id="tab-map" class="tab-content space-y-3">
             <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 space-y-2">
                 <div class="flex justify-between items-center">
                     <span class="text-xs font-bold text-slate-700">خريطة المواقع والسجلات</span>
                     <button type="button" id="btnToggleLayer" class="bg-slate-800 text-white px-3 py-1 rounded-lg text-[11px] font-bold">قمر صناعي / شوارع</button>
                 </div>
-                <p class="text-[11px] text-slate-500">انقر على الخريطة لالتقاط إحداثيات جديدة، أو اضغط على أي دبوس لعرض السجل.</p>
+                <p class="text-[11px] text-slate-500">انقر على الخريطة لالتقاط إحداثيات جديدة أو اضغط على دبوس سجل لفتحه.</p>
                 <div id="map"></div>
             </div>
         </section>
 
-        <!-- 3. تبويب السجلات والتقارير -->
+        <!-- 3. تبويب السجلات -->
         <section id="tab-records" class="tab-content space-y-3">
             <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 space-y-2.5">
                 <div class="flex justify-between items-center">
-                    <h2 class="font-bold text-sm text-slate-700">السجلات الميدانية المحفوظة</h2>
+                    <h2 class="font-bold text-sm text-slate-700">السجلات الميدانية</h2>
                     <div class="flex gap-1.5">
                         <button type="button" id="btnExportCSV" class="bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold">Excel CSV</button>
                         <button type="button" id="btnBackupJSON" class="bg-slate-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold">نسخة JSON</button>
                     </div>
                 </div>
                 <div class="flex gap-2">
-                    <input type="text" id="searchRecordsInput" placeholder="بحث باسم الموقع أو رقم التقرير..." class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                    <input type="text" id="searchRecordsInput" placeholder="بحث بالموقع أو رقم التقرير..." class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
                     <select id="filterStatusSelect" class="bg-slate-50 border border-slate-300 rounded-xl px-2 py-2 text-xs font-bold">
                         <option value="ALL">الكل</option>
                         <option value="مطابق للمواصفات">مطابق</option>
@@ -164,11 +188,45 @@
             <div id="recordsList" class="space-y-2.5"></div>
         </section>
 
-        <!-- 4. تبويب منشئ النماذج والفورمات -->
+        <!-- 4. تبويب النماذج وورقة الشركة (الترويسة والتذييل) -->
         <section id="tab-templates" class="tab-content space-y-4">
-            <!-- إضافة نموذج -->
+
+            <!-- ورقة الشركة الرسمية (ترويسة وتذييل) -->
             <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
-                <h2 class="font-bold text-sm text-slate-700">1. إدارة النماذج الميدانية (Apps)</h2>
+                <h2 class="font-bold text-sm text-slate-800 border-b pb-2">ورقة الشركة الرسمية (الترويسة والتذييل)</h2>
+                <p class="text-[11px] text-slate-500 leading-relaxed">
+                    ارفع صورة الترويسة (Header) وصورة التذييل (Footer) المأخوذة من ورقة الشركة أو ملف الـ Word/PDF ليتم تثبيتهما تلقائياً في كل تقرير مطبوع أو ملف Word يتم تصديره، ويمكنك أيضاً إرفاق ملف Word/PDF المرجعي للشركة.
+                </p>
+
+                <div class="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">صورة الترويسة العلوية (Header)</label>
+                        <input type="file" id="headerImgInput" accept="image/*" class="w-full text-xs text-slate-500 file:ml-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-sky-600 file:text-white">
+                        <img id="headerPreview" class="hidden mt-2 w-full max-h-24 object-contain rounded border bg-white p-1">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">صورة التذييل السفلي (Footer)</label>
+                        <input type="file" id="footerImgInput" accept="image/*" class="w-full text-xs text-slate-500 file:ml-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-sky-600 file:text-white">
+                        <img id="footerPreview" class="hidden mt-2 w-full max-h-24 object-contain rounded border bg-white p-1">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">ملف نموذج الشركة المرجعي (Word / PDF - اختياري)</label>
+                        <input type="file" id="companyRefDocInput" accept=".doc,.docx,.pdf" class="w-full text-xs text-slate-500 file:ml-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-700 file:text-white">
+                        <div class="flex justify-between items-center mt-1">
+                            <span id="companyRefDocName" class="text-[11px] text-slate-600 font-medium">لا يوجد ملف مرجعي مرفق</span>
+                            <button type="button" id="btnDownloadRefDoc" class="hidden text-xs font-bold text-sky-700 underline">تحميل الملف</button>
+                        </div>
+                    </div>
+
+                    <button type="button" id="btnClearBranding" class="text-xs font-bold text-rose-600 pt-1">مسح الترويسة والتذييل</button>
+                </div>
+            </div>
+
+            <!-- إدارة النماذج -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                <h2 class="font-bold text-sm text-slate-700">إدارة النماذج الميدانية</h2>
                 <div class="flex gap-2">
                     <input type="text" id="newTemplateInput" placeholder="اسم النموذج الجديد..." class="flex-1 bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
                     <button type="button" id="btnAddTemplate" class="bg-emerald-600 text-white px-4 rounded-xl text-xs font-bold">إضافة</button>
@@ -176,11 +234,11 @@
                 <ul id="templatesList" class="divide-y divide-slate-100 text-sm"></ul>
             </div>
 
-            <!-- تخصيص حقول النموذج (Form Builder) -->
+            <!-- تخصيص حقول النموذج -->
             <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
-                <h2 class="font-bold text-sm text-slate-700">2. تخصيص حقول الفورمة لكل نموذج</h2>
+                <h2 class="font-bold text-sm text-slate-700">تخصيص حقول الفورمة لكل نموذج</h2>
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 mb-1">اختر النموذج المراد تعديل حقوله:</label>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">اختر النموذج:</label>
                     <select id="builderTemplateSelect" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-bold"></select>
                 </div>
                 <div class="grid grid-cols-1 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
@@ -194,37 +252,92 @@
                         </select>
                         <button type="button" id="btnAddField" class="bg-sky-600 text-white px-4 rounded-lg text-xs font-bold">إضافة حقل</button>
                     </div>
-                    <input type="text" id="newFieldOptions" placeholder="الخيارات مفصولة بفاصلة (للقائمة فقط): جيد, متوسط, سيئ" class="hidden bg-white border border-slate-300 rounded-lg p-2 text-xs">
+                    <input type="text" id="newFieldOptions" placeholder="الخيارات مفصولة بفاصلة: خيار 1, خيار 2" class="hidden bg-white border border-slate-300 rounded-lg p-2 text-xs">
                 </div>
                 <ul id="builderFieldsList" class="divide-y divide-slate-100 text-xs"></ul>
             </div>
 
             <!-- استعادة نسخة احتياطية -->
             <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-2">
-                <h2 class="font-bold text-sm text-slate-700">3. استعادة نسخة احتياطية (JSON)</h2>
+                <h2 class="font-bold text-sm text-slate-700">استعادة نسخة احتياطية (JSON)</h2>
                 <input type="file" id="restoreJsonInput" accept=".json" class="w-full text-xs text-slate-500 file:ml-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-800 file:text-white">
             </div>
         </section>
 
     </main>
 
-    <!-- نافذة عرض / طباعة تقرير السجل -->
-    <div id="reportModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
-            <div id="printArea" class="space-y-3">
-                <div class="border-b-2 border-slate-800 pb-3 flex justify-between items-center">
+    <!-- نافذة عرض / طباعة التقرير الستاندر (جدول بالأعلى ثم الصور بالأسفل) -->
+    <div id="reportModal" class="fixed inset-0 bg-black/65 z-50 hidden flex items-center justify-center p-3">
+        <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-4 shadow-2xl">
+            <div id="printArea" class="space-y-4">
+                <div id="printHeaderBox" class="print-block"></div>
+
+                <div class="flex justify-between items-center border-b-2 border-slate-800 pb-2">
                     <div>
                         <h2 class="font-bold text-base text-slate-900">تقرير رصد وتفتيش ميداني</h2>
-                        <p class="text-xs text-slate-500">FieldGIS Pro — توثيق رقمي معتمد</p>
+                        <p class="text-[11px] text-slate-500">نموذج قياسي موحد — FieldGIS Pro</p>
                     </div>
-                    <span id="modalReportId" class="font-mono text-xs font-bold bg-slate-100 px-2.5 py-1 rounded border"></span>
+                    <span id="modalReportId" class="font-mono text-xs font-bold bg-slate-100 px-3 py-1 rounded border border-slate-300"></span>
                 </div>
-                <div id="modalBody" class="space-y-2 text-xs"></div>
+
+                <!-- الجدول القياسي في الأعلى -->
+                <div class="print-block overflow-x-auto">
+                    <table id="modalStandardTable" class="std-table"></table>
+                </div>
+
+                <!-- الصور الموثقة في الأسفل -->
+                <div id="modalPhotosSection" class="print-block space-y-2 pt-1"></div>
+
+                <!-- المرفق الإضافي والتواقيع -->
+                <div id="modalFooterExtras" class="print-block space-y-2 pt-1"></div>
+
+                <div id="printFooterBox" class="print-block pt-2"></div>
             </div>
-            <div class="flex gap-2 pt-2 border-t no-print">
-                <button type="button" onclick="window.print()" class="flex-1 bg-emerald-600 text-white py-2.5 rounded-xl text-xs font-bold">طباعة / حفظ PDF</button>
-                <button type="button" onclick="closeModal()" class="bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-bold">إغلاق</button>
+
+            <div class="flex flex-wrap gap-2 pt-3 border-t no-print">
+                <button type="button" onclick="window.print()" class="flex-1 bg-emerald-600 text-white py-2.5 px-3 rounded-xl text-xs font-bold">طباعة / حفظ PDF</button>
+                <button type="button" id="btnExportWord" class="bg-sky-700 text-white py-2.5 px-3 rounded-xl text-xs font-bold">تصدير Word (.doc)</button>
+                <button type="button" id="btnEditFromModal" class="bg-amber-500 text-white py-2.5 px-3 rounded-xl text-xs font-bold">تعديل السجل</button>
+                <button type="button" onclick="closeReportModal()" class="bg-slate-200 text-slate-800 py-2.5 px-4 rounded-xl text-xs font-bold">إغلاق</button>
             </div>
+        </div>
+    </div>
+
+    <!-- نافذة تعديل سجل قائم -->
+    <div id="editModal" class="fixed inset-0 bg-black/70 z-50 hidden flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-4 space-y-3 shadow-2xl">
+            <h3 class="font-bold text-sm text-slate-900 border-b pb-2">تعديل بيانات السجل <span id="editRecordIdBadge" class="font-mono text-emerald-700"></span></h3>
+            <form id="editRecordForm" class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-600 mb-1">اسم الموقع / المنشأة *</label>
+                    <input type="text" id="editSiteName" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-600 mb-1">حالة المطابقة / التقييم *</label>
+                    <select id="editStatusSelect" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-semibold">
+                        <option value="مطابق للمواصفات">مطابق للمواصفات</option>
+                        <option value="مخالفة / يحتاج صيانة">مخالفة / يحتاج صيانة</option>
+                        <option value="حالة طارئة / حرجة">حالة طارئة / حرجة</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-600 mb-1">اسم المهندس / المفتش</label>
+                    <input type="text" id="editInspectorName" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-600 mb-1">اسم المستلم / ممثل الجهة أو المقاول</label>
+                    <input type="text" id="editContractorName" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                </div>
+                <div id="editDynamicFieldsBox" class="space-y-2"></div>
+                <div>
+                    <label class="block font-bold text-slate-600 mb-1">ملاحظات وتوصيات فنية</label>
+                    <textarea id="editNotes" rows="2" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm"></textarea>
+                </div>
+                <div class="flex gap-2 pt-2 border-t">
+                    <button type="submit" class="flex-1 bg-emerald-600 text-white py-2.5 rounded-xl font-bold">حفظ التعديلات</button>
+                    <button type="button" onclick="closeEditModal()" class="bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl font-bold">إلغاء</button>
+                </div>
+            </form>
         </div>
     </div>
 
