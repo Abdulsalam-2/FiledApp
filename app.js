@@ -1,4 +1,4 @@
-const APP_VERSION = "v3.2.0";
+const APP_VERSION = "v3.3.0";
 
 const DEFAULT_SCHEMA = [
     {
@@ -53,7 +53,7 @@ function applyVersionLabels() {
     const printVer = document.getElementById("printVersionText");
     if (topBadge) topBadge.textContent = APP_VERSION;
     if (tplVer) tplVer.textContent = `الإصدار: ${APP_VERSION}`;
-    if (printVer) printVer.textContent = `نموذج قياسي موحد — الإصدار ${APP_VERSION}`;
+    if (printVer) printVer.textContent = `نموذج قياسي موحد — ${APP_VERSION}`;
 }
 
 function initDB() {
@@ -146,6 +146,20 @@ function saveSchema() {
     try { localStorage.setItem("fgis_schema_v3", JSON.stringify(schema)); } catch (_) {}
 }
 
+// ربط التفعيل التلقائي لعلامة الصح عند الكتابة أو التغيير
+function bindAutoCheck(inputEl, checkEl) {
+    if (!inputEl || !checkEl) return;
+    const sync = () => {
+        if (inputEl.type === "checkbox") {
+            checkEl.checked = inputEl.checked;
+        } else {
+            checkEl.checked = String(inputEl.value || "").trim().length > 0;
+        }
+    };
+    inputEl.addEventListener("input", sync);
+    inputEl.addEventListener("change", sync);
+}
+
 function startApp() {
     applyVersionLabels();
     bindUIEvents();
@@ -184,6 +198,14 @@ function bindUIEvents() {
     document.getElementById("attachmentInput").addEventListener("change", handleAttachmentUpload);
     document.getElementById("inspectionForm").addEventListener("submit", handleSaveRecord);
 
+    // التفعيل التلقائي للصح في الحقول الأساسية
+    bindAutoCheck(document.getElementById("templateSelect"), document.getElementById("chk_template"));
+    bindAutoCheck(document.getElementById("siteName"), document.getElementById("chk_siteName"));
+    bindAutoCheck(document.getElementById("statusSelect"), document.getElementById("chk_status"));
+    bindAutoCheck(document.getElementById("inspectorName"), document.getElementById("chk_inspector"));
+    bindAutoCheck(document.getElementById("contractorName"), document.getElementById("chk_contractor"));
+    bindAutoCheck(document.getElementById("notes"), document.getElementById("chk_notes"));
+
     document.getElementById("searchRecordsInput").addEventListener("input", renderRecordsList);
     document.getElementById("filterStatusSelect").addEventListener("change", renderRecordsList);
     document.getElementById("btnExportCSV").addEventListener("click", exportCSV);
@@ -203,7 +225,7 @@ function bindUIEvents() {
     document.getElementById("btnAddField").addEventListener("click", addCustomField);
     document.getElementById("restoreJsonInput").addEventListener("change", restoreJSON);
 
-    document.getElementById("btnPrintReport").addEventListener("click", () => window.print());
+    document.getElementById("btnDownloadCleanPDF").addEventListener("click", downloadCleanPDF);
     document.getElementById("btnExportWord").addEventListener("click", exportRecordTrueDocx);
     document.getElementById("btnCloseReportModal").addEventListener("click", closeReportModal);
     document.getElementById("btnEditFromModal").addEventListener("click", () => {
@@ -261,7 +283,6 @@ async function handleCompanyRefDoc(e) {
     reader.onload = async (ev) => {
         branding.refDoc = { name: file.name, type: file.type, data: ev.target.result };
 
-        // محاولة استخراج صور الترويسة والتذييل تلقائياً من ملف .docx للطباعة أيضاً
         if (typeof JSZip !== "undefined" && file.name.toLowerCase().endsWith(".docx")) {
             try {
                 const base64 = ev.target.result.split(",")[1];
@@ -282,7 +303,7 @@ async function handleCompanyRefDoc(e) {
         }
 
         await saveBranding();
-        alert("تم حفظ قالب ملف Word الأصلي وتفعيله للتصدير والطباعة بنجاح");
+        alert("تم حفظ قالب ملف Word الأصلي وتفعيله للتصدير والـ PDF بنجاح");
     };
     reader.readAsDataURL(file);
 }
@@ -368,22 +389,48 @@ function renderDynamicFormFields() {
 
     const header = document.createElement("div");
     header.className = "text-[11px] font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg";
-    header.textContent = `حقول الفورمة (${tplObj.fields.length}):`;
+    header.textContent = `حقول الفورمة (${tplObj.fields.length}) — ضع/ألغِ علامة (✓) للتحكم بالظهور في التقرير:`;
     container.appendChild(header);
 
-    tplObj.fields.forEach(field => {
+    tplObj.fields.forEach((field, fIdx) => {
         const wrap = document.createElement("div");
         wrap.className = "bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/80";
+        const chkId = `dyn_chk_${fIdx}`;
+        const inpId = `dyn_inp_${fIdx}`;
 
         if (field.type === "checkbox") {
-            wrap.innerHTML = `<label class="flex items-center gap-2.5 text-xs font-bold text-slate-700"><input type="checkbox" data-dyn-label="${field.label}" data-dyn-type="checkbox" class="w-4 h-4 accent-emerald-600"><span>${field.label}</span></label>`;
+            wrap.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="${chkId}" class="w-4 h-4 accent-emerald-600 rounded" title="إظهار في التقرير">
+                        <span>${field.label}</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-white px-2.5 py-1 rounded-lg border">
+                        <input type="checkbox" id="${inpId}" data-dyn-label="${field.label}" data-dyn-type="checkbox" data-dyn-chk="${chkId}" class="w-4 h-4 accent-sky-600">
+                        <span>نعم / متحقق</span>
+                    </label>
+                </div>
+            `;
         } else if (field.type === "select") {
             const opts = (field.options || []).map(o => `<option value="${o}">${o}</option>`).join("");
-            wrap.innerHTML = `<label class="block text-xs font-bold text-slate-600 mb-1">${field.label}</label><select data-dyn-label="${field.label}" data-dyn-type="select" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs font-semibold">${opts}</select>`;
+            wrap.innerHTML = `
+                <label class="flex items-center gap-2 text-xs font-bold text-slate-700 mb-1 cursor-pointer">
+                    <input type="checkbox" id="${chkId}" checked class="w-4 h-4 accent-emerald-600 rounded">
+                    <span>${field.label}</span>
+                </label>
+                <select id="${inpId}" data-dyn-label="${field.label}" data-dyn-type="select" data-dyn-chk="${chkId}" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs font-semibold">${opts}</select>
+            `;
         } else {
-            wrap.innerHTML = `<label class="block text-xs font-bold text-slate-600 mb-1">${field.label}</label><input type="${field.type === "number" ? "number" : "text"}" step="any" data-dyn-label="${field.label}" data-dyn-type="${field.type}" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs">`;
+            wrap.innerHTML = `
+                <label class="flex items-center gap-2 text-xs font-bold text-slate-700 mb-1 cursor-pointer">
+                    <input type="checkbox" id="${chkId}" class="w-4 h-4 accent-emerald-600 rounded">
+                    <span>${field.label}</span>
+                </label>
+                <input type="${field.type === "number" ? "number" : "text"}" step="any" id="${inpId}" data-dyn-label="${field.label}" data-dyn-type="${field.type}" data-dyn-chk="${chkId}" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs">
+            `;
         }
         container.appendChild(wrap);
+        bindAutoCheck(document.getElementById(inpId), document.getElementById(chkId));
     });
 }
 
@@ -461,6 +508,7 @@ function getCurrentLocation() {
             document.getElementById("gpsLat").textContent = pos.coords.latitude.toFixed(6);
             document.getElementById("gpsLng").textContent = pos.coords.longitude.toFixed(6);
             accEl.textContent = `±${Math.round(pos.coords.accuracy)}m GPS`;
+            document.getElementById("chk_gps").checked = true;
         },
         () => {
             accEl.textContent = "تعذر الرصد";
@@ -486,6 +534,7 @@ function initOrRefreshMap() {
             document.getElementById("gpsLat").textContent = lat;
             document.getElementById("gpsLng").textContent = lng;
             document.getElementById("gpsAcc").textContent = "خريطة";
+            document.getElementById("chk_gps").checked = true;
             switchTab("new");
         });
     }
@@ -513,7 +562,6 @@ function plotRecordsOnMap() {
     });
 }
 
-// توليد بصمة تحقق رقمية للصورة
 function computeVerificationCode(str) {
     let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
     for (let i = 0; i < str.length; i++) {
@@ -523,10 +571,23 @@ function computeVerificationCode(str) {
     }
     h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).toUpperCase().padStart(12, "0");
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).toUpperCase().padStart(10, "0");
 }
 
-// أفضل بصمة توثيق هندسية وجنائية على الصور
+// رسم نص مقصوص تلقائياً ليتناسب مع عرض الصورة دون أي تداخل أو خروج عن الحواف
+function drawFittedText(ctx, text, x, y, maxWidth, align) {
+    ctx.textAlign = align;
+    let out = String(text || "");
+    if (ctx.measureText(out).width > maxWidth) {
+        while (out.length > 4 && ctx.measureText(out + "...").width > maxWidth) {
+            out = out.slice(0, -1);
+        }
+        out += "...";
+    }
+    ctx.fillText(out, x, y);
+}
+
+// بصمة توثيق احترافية نظيفة ومتناسبة مع أي مقاس صورة (طولية أو عرضية)
 function handlePhotosForensicStamp(e) {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
@@ -535,15 +596,31 @@ function handlePhotosForensicStamp(e) {
         reader.onload = (ev) => {
             const img = new Image();
             img.onload = () => {
-                const maxW = 1100;
-                const scale = img.width > maxW ? maxW / img.width : 1;
+                const maxDim = 1200;
+                const scale = Math.max(img.width, img.height) > maxDim ? maxDim / Math.max(img.width, img.height) : 1;
                 const w = Math.round(img.width * scale);
                 const h = Math.round(img.height * scale);
+
+                // حساب حجم الخط بناءً على عرض الصورة الفعلي لمنع التداخل في الصور الطولية
+                const baseFont = Math.max(12, Math.min(22, Math.round(w * 0.023)));
+                const lineStep = Math.round(baseFont * 1.48);
+                const footerH = lineStep * 4 + Math.round(baseFont * 1.1);
+
                 const canvas = document.createElement("canvas");
                 canvas.width = w;
-                canvas.height = h;
+                canvas.height = h + footerH;
                 const ctx = canvas.getContext("2d");
+
+                // رسم الصورة الأصلية كاملة بدون تغطية أجزائها السفلية
                 ctx.drawImage(img, 0, 0, w, h);
+
+                // خلفية لوحة التوثيق أسفل الصورة
+                ctx.fillStyle = "#0f172a";
+                ctx.fillRect(0, h, w, footerH);
+
+                // شريط علوي أخضر فاصل
+                ctx.fillStyle = "#10b981";
+                ctx.fillRect(0, h, w, 4);
 
                 const repId = generateNextReportId();
                 const lat = document.getElementById("gpsLat").textContent;
@@ -557,58 +634,35 @@ function handlePhotosForensicStamp(e) {
                 const hijriStr = now.toLocaleDateString("ar-SA-u-ca-islamic");
                 const vHash = computeVerificationCode(`${repId}|${site}|${lat}|${lng}|${now.getTime()}|${idx}`);
 
-                // شريط علوي شفاف خفيف للشارة
-                const topH = Math.max(30, Math.round(h * 0.045));
-                ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
-                ctx.fillRect(0, 0, w, topH);
+                const pad = Math.max(14, Math.round(w * 0.025));
+                const usableW = w - pad * 2;
+                let curY = h + Math.round(baseFont * 1.35);
+
+                // السطر 1: رقم التقرير + شارة التحقق الرقمية
                 ctx.fillStyle = "#34d399";
-                ctx.font = `bold ${Math.max(11, Math.round(topH * 0.5))}px monospace`;
-                ctx.textAlign = "left";
-                ctx.fillText(`VERIFIED FIELD EVIDENCE • ID: ${vHash}`, 12, Math.round(topH * 0.68));
-                ctx.textAlign = "right";
+                ctx.font = `bold ${baseFont}px monospace`;
+                drawFittedText(ctx, `${repId}  •  ID:${vHash}`, w - pad, curY, usableW, "right");
+
+                // السطر 2: الموقع وحالة المطابقة
+                curY += lineStep;
                 ctx.fillStyle = "#ffffff";
-                ctx.fillText(`FieldGIS Pro ${APP_VERSION}`, w - 12, Math.round(topH * 0.68));
+                ctx.font = `bold ${baseFont}px sans-serif`;
+                drawFittedText(ctx, `الموقع: ${site} (${status})`, w - pad, curY, usableW, "right");
 
-                // لوحة البصمة السفلية الاحترافية (3 أسطر + إطار أخضر)
-                const barH = Math.max(84, Math.round(h * 0.145));
-                const grad = ctx.createLinearGradient(0, h - barH, 0, h);
-                grad.addColorStop(0, "rgba(15, 23, 42, 0.88)");
-                grad.addColorStop(1, "rgba(2, 6, 23, 0.96)");
-                ctx.fillStyle = grad;
-                ctx.fillRect(0, h - barH, w, barH);
+                // السطر 3: الإحداثيات الجغرافية
+                curY += lineStep;
+                ctx.fillStyle = "#38bdf8";
+                ctx.font = `bold ${Math.round(baseFont * 0.92)}px monospace`;
+                const gpsTxt = (lat && !lat.includes("-")) ? `GPS: ${lat}, ${lng} (${acc})` : "GPS: غير محدد";
+                drawFittedText(ctx, gpsTxt, w - pad, curY, usableW, "right");
 
-                // خط فاصل زمردي
-                ctx.fillStyle = "#10b981";
-                ctx.fillRect(0, h - barH, w, 3);
-
-                const padX = 16;
-                const f1 = Math.max(14, Math.round(barH * 0.21));
-                const f2 = Math.max(12, Math.round(barH * 0.17));
-                const f3 = Math.max(11, Math.round(barH * 0.16));
-
-                // السطر الأول: رقم التقرير والموقع والحالة
-                ctx.textAlign = "right";
-                ctx.fillStyle = "#ffffff";
-                ctx.font = `bold ${f1}px sans-serif`;
-                ctx.fillText(`${repId}  |  ${site}  (${status})`, w - padX, h - barH + Math.round(barH * 0.30));
-
-                // السطر الثاني: الإحداثيات والدقة واسم المفتش
-                ctx.fillStyle = "#34d399";
-                ctx.font = `bold ${f2}px monospace`;
-                ctx.fillText(`GPS: ${lat}, ${lng} [${acc}]`, w - padX, h - barH + Math.round(barH * 0.60));
-
-                ctx.textAlign = "left";
-                ctx.fillStyle = "#e2e8f0";
-                ctx.font = `${f2}px sans-serif`;
-                ctx.fillText(`المفتش: ${inspector}`, padX, h - barH + Math.round(barH * 0.60));
-
-                // السطر الثالث: التاريخ الهجري والميلادي والوقت
-                ctx.textAlign = "right";
+                // السطر 4: التاريخ والوقت + المفتش
+                curY += lineStep;
                 ctx.fillStyle = "#cbd5e1";
-                ctx.font = `${f3}px sans-serif`;
-                ctx.fillText(`التاريخ: ${hijriStr}  |  ${gregStr}`, w - padX, h - barH + Math.round(barH * 0.88));
+                ctx.font = `${Math.round(baseFont * 0.88)}px sans-serif`;
+                drawFittedText(ctx, `${hijriStr} | ${gregStr} • ${inspector}`, w - pad, curY, usableW, "right");
 
-                currentPhotos.push(canvas.toDataURL("image/jpeg", 0.85));
+                currentPhotos.push(canvas.toDataURL("image/jpeg", 0.86));
                 renderNewPhotosPreview();
             };
             img.src = ev.target.result;
@@ -622,8 +676,8 @@ function renderNewPhotosPreview() {
     grid.innerHTML = "";
     currentPhotos.forEach((src, i) => {
         const card = document.createElement("div");
-        card.className = "relative rounded-xl overflow-hidden border border-slate-300 bg-white";
-        card.innerHTML = `<img src="${src}" class="w-full h-44 object-contain bg-slate-900"><button type="button" class="absolute top-2 left-2 bg-rose-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow">حذف</button>`;
+        card.className = "relative rounded-xl overflow-hidden border border-slate-300 bg-slate-900";
+        card.innerHTML = `<img src="${src}" class="w-full max-h-64 object-contain mx-auto"><button type="button" class="absolute top-2 left-2 bg-rose-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow">حذف</button>`;
         card.querySelector("button").onclick = () => { currentPhotos.splice(i, 1); renderNewPhotosPreview(); };
         grid.appendChild(card);
     });
@@ -646,10 +700,26 @@ function handleAttachmentUpload(e) {
 async function handleSaveRecord(e) {
     e.preventDefault();
     const customAnswers = {};
+    const customIncluded = {};
+
     document.querySelectorAll("[data-dyn-label]").forEach(el => {
         const lbl = el.dataset.dynLabel;
+        const chkEl = document.getElementById(el.dataset.dynChk);
+        const isChecked = chkEl ? chkEl.checked : true;
+        customIncluded[lbl] = isChecked;
         customAnswers[lbl] = el.dataset.dynType === "checkbox" ? (el.checked ? "نعم" : "لا") : el.value;
     });
+
+    const includedFields = {
+        gps: document.getElementById("chk_gps").checked,
+        template: document.getElementById("chk_template").checked,
+        siteName: document.getElementById("chk_siteName").checked,
+        status: document.getElementById("chk_status").checked,
+        inspector: document.getElementById("chk_inspector").checked,
+        contractor: document.getElementById("chk_contractor").checked,
+        notes: document.getElementById("chk_notes").checked,
+        custom: customIncluded
+    };
 
     const rec = {
         id: generateNextReportId(),
@@ -665,6 +735,7 @@ async function handleSaveRecord(e) {
         lat: document.getElementById("gpsLat").textContent,
         lng: document.getElementById("gpsLng").textContent,
         acc: document.getElementById("gpsAcc").textContent,
+        includedFields,
         customFields: customAnswers,
         photos: [...currentPhotos],
         attachment: currentAttachment
@@ -675,6 +746,14 @@ async function handleSaveRecord(e) {
 
     document.getElementById("inspectionForm").reset();
     document.getElementById("inspectorName").value = "م. عبدالسلام محمد الشراري";
+    document.getElementById("chk_template").checked = true;
+    document.getElementById("chk_status").checked = true;
+    document.getElementById("chk_inspector").checked = true;
+    document.getElementById("chk_siteName").checked = false;
+    document.getElementById("chk_contractor").checked = false;
+    document.getElementById("chk_notes").checked = false;
+    document.getElementById("chk_gps").checked = !document.getElementById("gpsLat").textContent.includes("-");
+
     currentPhotos = [];
     currentAttachment = null;
     document.getElementById("photosPreviewGrid").innerHTML = "";
@@ -727,6 +806,29 @@ function renderRecordsList() {
     }).join("");
 }
 
+// بناء صفوف الجدول بناءً على الخانات المحددة بعلامة صح فقط
+function getFilteredReportRows(r) {
+    const inc = r.includedFields || { gps: true, template: true, siteName: true, status: true, inspector: true, contractor: true, notes: true, custom: {} };
+    const rows = [
+        ["رقم التقرير", r.id],
+        ["تاريخ ووقت الرصد", r.date]
+    ];
+    if (inc.template !== false) rows.push(["النموذج / الفورمة", r.template]);
+    if (inc.siteName !== false) rows.push(["اسم الموقع / المنشأة", r.site]);
+    if (inc.status !== false) rows.push(["حالة المطابقة / التقييم", r.status]);
+    if (inc.gps !== false) rows.push(["الإحداثيات الجغرافية", `Lat: ${r.lat} | Lng: ${r.lng} (${r.acc || "GPS"})`]);
+    if (inc.inspector !== false) rows.push(["المهندس / المفتش", r.inspector || "-"]);
+    if (inc.contractor !== false && r.contractor) rows.push(["المستلم / ممثل الجهة", r.contractor]);
+
+    Object.entries(r.customFields || {}).forEach(([k, v]) => {
+        const showCustom = !inc.custom || inc.custom[k] !== false;
+        if (showCustom) rows.push([k, v || "-"]);
+    });
+
+    if (inc.notes !== false && r.notes) rows.push(["الملاحظات الفنية", r.notes]);
+    return rows;
+}
+
 window.openReportModal = function(id) {
     const r = records.find(item => item.id === id);
     if (!r) return;
@@ -738,22 +840,8 @@ window.openReportModal = function(id) {
     document.getElementById("printHeaderBox").innerHTML = branding.headerImg ? `<img src="${branding.headerImg}" class="w-full max-h-24 object-contain mx-auto border-b pb-2">` : "";
     document.getElementById("printFooterBox").innerHTML = branding.footerImg ? `<img src="${branding.footerImg}" class="w-full max-h-20 object-contain mx-auto border-t pt-2">` : "";
 
-    const dynRows = Object.entries(r.customFields || {}).map(([k, v]) => `<tr><th>${k}</th><td>${v || "-"}</td></tr>`).join("");
-
-    document.getElementById("modalStandardTable").innerHTML = `
-        <tbody>
-            <tr><th>رقم التقرير</th><td class="font-mono font-bold">${r.id}</td></tr>
-            <tr><th>تاريخ ووقت الرصد</th><td>${r.date}</td></tr>
-            <tr><th>النموذج / الفورمة</th><td>${r.template}</td></tr>
-            <tr><th>اسم الموقع / المنشأة</th><td class="font-bold">${r.site}</td></tr>
-            <tr><th>حالة المطابقة / التقييم</th><td class="font-bold">${r.status}</td></tr>
-            <tr><th>الإحداثيات الجغرافية</th><td class="font-mono">Lat: ${r.lat} | Lng: ${r.lng} (${r.acc || "GPS"})</td></tr>
-            <tr><th>المهندس / المفتش</th><td>${r.inspector || "-"}</td></tr>
-            <tr><th>المستلم / ممثل الجهة</th><td>${r.contractor || "-"}</td></tr>
-            ${dynRows}
-            <tr><th>الملاحظات الفنية</th><td>${r.notes || "لا توجد ملاحظات"}</td></tr>
-        </tbody>
-    `;
+    const rows = getFilteredReportRows(r);
+    document.getElementById("modalStandardTable").innerHTML = `<tbody>${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("")}</tbody>`;
 
     const allPhotos = Array.isArray(r.photos) ? r.photos : [];
     const photosSection = document.getElementById("modalPhotosSection");
@@ -795,6 +883,32 @@ window.closeReportModal = function() {
     document.getElementById("reportModal").classList.add("hidden");
     activeModalRecordId = null;
 };
+
+// توليد ملف PDF نظيف مباشرة بدون أي تذييل أو رابط موقع من المتصفح
+async function downloadCleanPDF() {
+    const r = records.find(item => item.id === activeModalRecordId);
+    if (!r) return;
+
+    if (typeof html2pdf === "undefined") {
+        return window.print();
+    }
+
+    const element = document.getElementById("printArea");
+    const opt = {
+        margin: [10, 10, 10, 10],
+        filename: `${r.id}_Report.pdf`,
+        image: { type: "jpeg", quality: 0.95 },
+        html2canvas: { scale: 2, useCORS: true, logging: false },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+        pagebreak: { mode: ["avoid-all", "css", "legacy"] }
+    };
+
+    try {
+        await html2pdf().set(opt).from(element).save();
+    } catch (_) {
+        window.print();
+    }
+}
 
 window.openEditModal = function(id) {
     const r = records.find(item => item.id === id);
@@ -865,9 +979,11 @@ async function exportRecordTrueDocx() {
     const r = records.find(item => item.id === activeModalRecordId);
     if (!r) return;
 
+    const rowsData = getFilteredReportRows(r);
+
     if (!branding.refDoc || !branding.refDoc.name.toLowerCase().endsWith(".docx") || typeof JSZip === "undefined") {
         alert("تنبيه: لم يتم إرفاق قالب Word (.docx) في تبويب النماذج؛ سيتم التصدير بالنسخة القياسية.");
-        return exportFallbackDoc(r);
+        return exportFallbackDoc(r, rowsData);
     }
 
     try {
@@ -882,19 +998,6 @@ async function exportRecordTrueDocx() {
             contentTypesXml = contentTypesXml.replace("</Types>", '<Default Extension="jpg" ContentType="image/jpeg"/></Types>');
             zip.file("[Content_Types].xml", contentTypesXml);
         }
-
-        const rowsData = [
-            ["رقم التقرير", r.id],
-            ["تاريخ ووقت الرصد", r.date],
-            ["النموذج / الفورمة", r.template],
-            ["اسم الموقع / المنشأة", r.site],
-            ["حالة المطابقة / التقييم", r.status],
-            ["الإحداثيات الجغرافية", `Lat: ${r.lat} | Lng: ${r.lng} (${r.acc || "GPS"})`],
-            ["المهندس / المفتش", r.inspector || "-"],
-            ["المستلم / ممثل الجهة", r.contractor || "-"],
-            ...Object.entries(r.customFields || {}).map(([k, v]) => [k, v || "-"]),
-            ["الملاحظات الفنية", r.notes || "لا توجد ملاحظات"]
-        ];
 
         const makeRowXml = (label, val) => `
             <w:tr>
@@ -929,7 +1032,6 @@ async function exportRecordTrueDocx() {
             </w:tbl>
         `;
 
-        // إدراج الصور الموثقة في Word
         let photosXml = "";
         const allPhotos = Array.isArray(r.photos) ? r.photos : [];
         for (let i = 0; i < allPhotos.length; i++) {
@@ -939,8 +1041,8 @@ async function exportRecordTrueDocx() {
             zip.file(`word/media/${mediaName}`, pBase64, { base64: true });
             relsXml = relsXml.replace("</Relationships>", `<Relationship Id="${rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${mediaName}"/></Relationships>`);
 
-            const cx = 5200000;
-            const cy = 3400000;
+            const cx = 5000000;
+            const cy = 3600000;
             photosXml += `
                 <w:p><w:pPr><w:keepNext/><w:bidi/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:rtl/></w:rPr><w:t>صورة ميدانية موثقة رقم (${i + 1})</w:t></w:r></w:p>
                 <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${100 + i}" name="Evidence_${i}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${100 + i}" name="${mediaName}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rId}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>
@@ -951,7 +1053,6 @@ async function exportRecordTrueDocx() {
             <w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:b/><w:rtl/></w:rPr><w:t>توقيع المهندس / المفتش: ${escXml(r.inspector || "")}          |          توقيع المستلم: ${escXml(r.contractor || "")}</w:t></w:r></w:p>
         `;
 
-        // الحفاظ على w:sectPr (التي تحمل الترويسة والتذييل الأصليين) وحقن المحتوى قبلها مباشرة
         const sectPrMatch = docXml.match(/<w:sectPr[\s\S]*?<\/w:sectPr>/);
         if (sectPrMatch) {
             docXml = docXml.replace(sectPrMatch[0], `${tableXml}${photosXml}${signXml}${sectPrMatch[0]}`);
@@ -969,23 +1070,18 @@ async function exportRecordTrueDocx() {
         a.click();
     } catch (err) {
         console.error(err);
-        alert("تعذر الحقن في القالب، سيتم التصدير بالنسخة القياسية.");
-        exportFallbackDoc(r);
+        exportFallbackDoc(r, rowsData);
     }
 }
 
-function exportFallbackDoc(r) {
-    const dynRows = Object.entries(r.customFields || {}).map(([k, v]) =>
-        `<tr><th style="background:#f1f5f9;border:1px solid #94a3b8;padding:6px;text-align:right;width:30%">${k}</th><td style="border:1px solid #94a3b8;padding:6px;text-align:right">${v || "-"}</td></tr>`
-    ).join("");
+function exportFallbackDoc(r, rowsData) {
+    const rowsHtml = rowsData.map(([k, v]) => `<tr><th style="background:#f1f5f9;border:1px solid #94a3b8;padding:6px;text-align:right;width:30%">${k}</th><td style="border:1px solid #94a3b8;padding:6px;text-align:right">${v}</td></tr>`).join("");
     const allPhotos = Array.isArray(r.photos) ? r.photos : [];
-    const photosHtml = allPhotos.map((src, i) =>
-        `<div style="margin:10px 0;text-align:center;"><img src="${src}" style="max-width:520px;height:auto;border:1px solid #cbd5e1;"><div style="font-size:11px;">صورة رقم (${i + 1})</div></div>`
-    ).join("");
+    const photosHtml = allPhotos.map((src, i) => `<div style="margin:10px 0;text-align:center;"><img src="${src}" style="max-width:520px;height:auto;border:1px solid #cbd5e1;"><div style="font-size:11px;">صورة رقم (${i + 1})</div></div>`).join("");
     const headerHtml = branding.headerImg ? `<div style="text-align:center;margin-bottom:10px;"><img src="${branding.headerImg}" style="max-width:100%;max-height:90px;"></div>` : "";
     const footerHtml = branding.footerImg ? `<div style="text-align:center;margin-top:14px;"><img src="${branding.footerImg}" style="max-width:100%;max-height:80px;"></div>` : "";
 
-    const htmlDoc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body dir="rtl" style="font-family:Arial,sans-serif;">${headerHtml}<h2 style="text-align:center;">تقرير رصد ميداني — ${r.id}</h2><table style="width:100%;border-collapse:collapse;font-size:13px;"><tr><th style="background:#f1f5f9;border:1px solid #94a3b8;padding:6px;">رقم التقرير</th><td style="border:1px solid #94a3b8;padding:6px;">${r.id}</td></tr><tr><th style="background:#f1f5f9;border:1px solid #94a3b8;padding:6px;">التاريخ</th><td style="border:1px solid #94a3b8;padding:6px;">${r.date}</td></tr><tr><th style="background:#f1f5f9;border:1px solid #94a3b8;padding:6px;">النموذج</th><td style="border:1px solid #94a3b8;padding:6px;">${r.template}</td></tr><tr><th style="background:#f1f5f9;border:1px solid #94a3b8;padding:6px;">الموقع</th><td style="border:1px solid #94a3b8;padding:6px;">${r.site}</td></tr><tr><th style="background:#f1f5f9;border:1px solid #94a3b8;padding:6px;">الحالة</th><td style="border:1px solid #94a3b8;padding:6px;">${r.status}</td></tr><tr><th style="background:#f1f5f9;border:1px solid #94a3b8;padding:6px;">الإحداثيات</th><td style="border:1px solid #94a3b8;padding:6px;">${r.lat}, ${r.lng}</td></tr>${dynRows}<tr><th style="background:#f1f5f9;border:1px solid #94a3b8;padding:6px;">الملاحظات</th><td style="border:1px solid #94a3b8;padding:6px;">${r.notes || "-"}</td></tr></table>${photosHtml}${footerHtml}</body></html>`;
+    const htmlDoc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body dir="rtl" style="font-family:Arial,sans-serif;">${headerHtml}<h2 style="text-align:center;">تقرير رصد ميداني — ${r.id}</h2><table style="width:100%;border-collapse:collapse;font-size:13px;">${rowsHtml}</table>${photosHtml}${footerHtml}</body></html>`;
     const blob = new Blob(["\ufeff", htmlDoc], { type: "application/msword" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
