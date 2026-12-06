@@ -1,3 +1,5 @@
+const APP_VERSION = "v3.1.0";
+
 const DEFAULT_SCHEMA = [
     {
         name: "تفتيش مصائد الدهون (Grease Traps)",
@@ -12,7 +14,7 @@ const DEFAULT_SCHEMA = [
         fields: [
             { id: "mh_number", label: "رقم المنهول / الخط", type: "text" },
             { id: "flow_status", label: "حالة الجريان", type: "select", options: ["جريان طبيعي", "بطء / ترسيبات", "انسداد / طفح"] },
-            { id: "cover_ok", label: "غطاء المنهول سليم ومحكم", type="checkbox" }
+            { id: "cover_ok", label: "غطاء المنهول سليم ومحكم", type: "checkbox" }
         ]
     },
     {
@@ -45,23 +47,25 @@ let editingRecordId = null;
 let map = null, pickMarker = null, recordsLayer = null, isSatellite = false;
 let streetTile, satTile;
 
+function applyVersionLabels() {
+    const topBadge = document.getElementById("appVersionBadge");
+    const tplVer = document.getElementById("templateTabVersion");
+    const printVer = document.getElementById("printVersionText");
+    if (topBadge) topBadge.textContent = APP_VERSION;
+    if (tplVer) tplVer.textContent = `الإصدار: ${APP_VERSION}`;
+    if (printVer) printVer.textContent = `نموذج قياسي موحد — الإصدار ${APP_VERSION}`;
+}
+
 function initDB() {
     return new Promise((resolve) => {
         if (!window.indexedDB) return resolve(null);
         const req = indexedDB.open("FieldGISProDB_V3", 1);
         req.onupgradeneeded = (e) => {
             const database = e.target.result;
-            if (!database.objectStoreNames.contains("records")) {
-                database.createObjectStore("records", { keyPath: "id" });
-            }
-            if (!database.objectStoreNames.contains("meta")) {
-                database.createObjectStore("meta", { keyPath: "key" });
-            }
+            if (!database.objectStoreNames.contains("records")) database.createObjectStore("records", { keyPath: "id" });
+            if (!database.objectStoreNames.contains("meta")) database.createObjectStore("meta", { keyPath: "key" });
         };
-        req.onsuccess = (e) => {
-            db = e.target.result;
-            resolve(db);
-        };
+        req.onsuccess = (e) => { db = e.target.result; resolve(db); };
         req.onerror = () => resolve(null);
     });
 }
@@ -91,9 +95,7 @@ async function loadAllData() {
         });
         if (savedBranding) branding = { ...branding, ...savedBranding };
     } else {
-        try {
-            records = JSON.parse(localStorage.getItem("fgis_records_v3") || "[]");
-        } catch (_) { records = []; }
+        try { records = JSON.parse(localStorage.getItem("fgis_records_v3") || "[]"); } catch (_) { records = []; }
     }
 }
 
@@ -144,8 +146,8 @@ function saveSchema() {
     try { localStorage.setItem("fgis_schema_v3", JSON.stringify(schema)); } catch (_) {}
 }
 
-document.addEventListener("DOMContentLoaded", async () => {
-    await loadAllData();
+function startApp() {
+    applyVersionLabels();
     bindUIEvents();
     renderTemplateSelectors();
     renderDynamicFormFields();
@@ -153,16 +155,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderBrandingUI();
     renderRecordsList();
     updateHeaderStats();
-    updateNetworkBadge();
-});
 
-function updateNetworkBadge() {
-    const badge = document.getElementById("netStatusBadge");
-    if (!badge) return;
-    badge.textContent = navigator.onLine ? "متصل • Offline Ready" : "وضع عدم الاتصال (Offline)";
+    loadAllData().then(() => {
+        renderTemplateSelectors();
+        renderDynamicFormFields();
+        renderBuilderFields();
+        renderBrandingUI();
+        renderRecordsList();
+        updateHeaderStats();
+    });
 }
-window.addEventListener("online", updateNetworkBadge);
-window.addEventListener("offline", updateNetworkBadge);
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startApp);
+} else {
+    startApp();
+}
 
 function bindUIEvents() {
     document.querySelectorAll(".nav-btn").forEach(btn => {
@@ -195,7 +203,9 @@ function bindUIEvents() {
     document.getElementById("btnAddField").addEventListener("click", addCustomField);
     document.getElementById("restoreJsonInput").addEventListener("change", restoreJSON);
 
+    document.getElementById("btnPrintReport").addEventListener("click", () => window.print());
     document.getElementById("btnExportWord").addEventListener("click", exportRecordWord);
+    document.getElementById("btnCloseReportModal").addEventListener("click", closeReportModal);
     document.getElementById("btnEditFromModal").addEventListener("click", () => {
         if (activeModalRecordId) {
             const id = activeModalRecordId;
@@ -204,6 +214,7 @@ function bindUIEvents() {
         }
     });
     document.getElementById("editRecordForm").addEventListener("submit", handleSaveEdit);
+    document.getElementById("btnCancelEdit").addEventListener("click", closeEditModal);
 }
 
 function switchTab(tabId) {
@@ -230,7 +241,6 @@ function generateNextReportId() {
     return `QRENV2026-${String(records.length + 1).padStart(3, "0")}`;
 }
 
-// الترويسة والتذييل وملف الشركة المرجعي
 function readImageToBranding(e, key) {
     const file = e.target.files[0];
     if (!file) return;
@@ -238,7 +248,7 @@ function readImageToBranding(e, key) {
     reader.onload = async (ev) => {
         branding[key] = ev.target.result;
         await saveBranding();
-        alert(key === "headerImg" ? "تم حفظ صورة الترويسة" : "تم حفظ صورة التذييل");
+        alert(key === "headerImg" ? "تم حفظ الترويسة" : "تم حفظ التذييل");
     };
     reader.readAsDataURL(file);
 }
@@ -246,15 +256,12 @@ function readImageToBranding(e, key) {
 function handleCompanyRefDoc(e) {
     const file = e.target.files[0];
     if (!file) return;
-    if (file.size > 8 * 1024 * 1024) {
-        alert("حجم الملف كبير جداً (الحد الأقصى 8 ميجابايت)");
-        return;
-    }
+    if (file.size > 8 * 1024 * 1024) return alert("الحد الأقصى للملف 8 ميجابايت");
     const reader = new FileReader();
     reader.onload = async (ev) => {
         branding.refDoc = { name: file.name, type: file.type, data: ev.target.result };
         await saveBranding();
-        alert("تم حفظ ملف الشركة المرجعي بنجاح");
+        alert("تم حفظ ملف الشركة المرجعي");
     };
     reader.readAsDataURL(file);
 }
@@ -268,7 +275,7 @@ function downloadCompanyRefDoc() {
 }
 
 async function clearBranding() {
-    if (!confirm("هل تريد مسح الترويسة والتذييل وملف الشركة المرجعي؟")) return;
+    if (!confirm("مسح الترويسة والتذييل والملف المرجعي؟")) return;
     branding = { headerImg: "", footerImg: "", refDoc: null };
     await saveBranding();
 }
@@ -279,30 +286,12 @@ function renderBrandingUI() {
     const docName = document.getElementById("companyRefDocName");
     const dlBtn = document.getElementById("btnDownloadRefDoc");
 
-    if (branding.headerImg) {
-        hImg.src = branding.headerImg;
-        hImg.classList.remove("hidden");
-    } else {
-        hImg.classList.add("hidden");
-    }
-
-    if (branding.footerImg) {
-        fImg.src = branding.footerImg;
-        fImg.classList.remove("hidden");
-    } else {
-        fImg.classList.add("hidden");
-    }
-
-    if (branding.refDoc) {
-        docName.textContent = `الملف المرفق: ${branding.refDoc.name}`;
-        dlBtn.classList.remove("hidden");
-    } else {
-        docName.textContent = "لا يوجد ملف مرجعي مرفق";
-        dlBtn.classList.add("hidden");
-    }
+    if (branding.headerImg) { hImg.src = branding.headerImg; hImg.classList.remove("hidden"); } else { hImg.classList.add("hidden"); }
+    if (branding.footerImg) { fImg.src = branding.footerImg; fImg.classList.remove("hidden"); } else { fImg.classList.add("hidden"); }
+    if (branding.refDoc) { docName.textContent = `الملف المرفق: ${branding.refDoc.name}`; dlBtn.classList.remove("hidden"); }
+    else { docName.textContent = "لا يوجد ملف مرجعي"; dlBtn.classList.add("hidden"); }
 }
 
-// إدارة النماذج والحقول الديناميكية
 function renderTemplateSelectors() {
     const mainSelect = document.getElementById("templateSelect");
     const builderSelect = document.getElementById("builderTemplateSelect");
@@ -358,7 +347,7 @@ function renderDynamicFormFields() {
 
     const header = document.createElement("div");
     header.className = "text-[11px] font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg";
-    header.textContent = `حقول الفورمة المخصصة (${tplObj.fields.length}):`;
+    header.textContent = `حقول الفورمة (${tplObj.fields.length}):`;
     container.appendChild(header);
 
     tplObj.fields.forEach(field => {
@@ -366,23 +355,12 @@ function renderDynamicFormFields() {
         wrap.className = "bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/80";
 
         if (field.type === "checkbox") {
-            wrap.innerHTML = `
-                <label class="flex items-center gap-2.5 text-xs font-bold text-slate-700 cursor-pointer">
-                    <input type="checkbox" data-dyn-label="${field.label}" data-dyn-type="checkbox" class="w-4 h-4 accent-emerald-600">
-                    <span>${field.label}</span>
-                </label>
-            `;
+            wrap.innerHTML = `<label class="flex items-center gap-2.5 text-xs font-bold text-slate-700"><input type="checkbox" data-dyn-label="${field.label}" data-dyn-type="checkbox" class="w-4 h-4 accent-emerald-600"><span>${field.label}</span></label>`;
         } else if (field.type === "select") {
             const opts = (field.options || []).map(o => `<option value="${o}">${o}</option>`).join("");
-            wrap.innerHTML = `
-                <label class="block text-xs font-bold text-slate-600 mb-1">${field.label}</label>
-                <select data-dyn-label="${field.label}" data-dyn-type="select" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs font-semibold">${opts}</select>
-            `;
+            wrap.innerHTML = `<label class="block text-xs font-bold text-slate-600 mb-1">${field.label}</label><select data-dyn-label="${field.label}" data-dyn-type="select" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs font-semibold">${opts}</select>`;
         } else {
-            wrap.innerHTML = `
-                <label class="block text-xs font-bold text-slate-600 mb-1">${field.label}</label>
-                <input type="${field.type === "number" ? "number" : "text"}" step="any" data-dyn-label="${field.label}" data-dyn-type="${field.type}" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs">
-            `;
+            wrap.innerHTML = `<label class="block text-xs font-bold text-slate-600 mb-1">${field.label}</label><input type="${field.type === "number" ? "number" : "text"}" step="any" data-dyn-label="${field.label}" data-dyn-type="${field.type}" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs">`;
         }
         container.appendChild(wrap);
     });
@@ -406,12 +384,10 @@ function renderBuilderFields() {
     const list = document.getElementById("builderFieldsList");
     list.innerHTML = "";
     if (!tpl) return;
-
     if (!tpl.fields.length) {
-        list.innerHTML = `<li class="py-2 text-slate-400">لا توجد حقول مخصصة لهذا النموذج بعد</li>`;
+        list.innerHTML = `<li class="py-2 text-slate-400">لا توجد حقول مخصصة لهذا النموذج</li>`;
         return;
     }
-
     tpl.fields.forEach((f, fIdx) => {
         const li = document.createElement("li");
         li.className = "py-2 flex justify-between items-center";
@@ -439,7 +415,7 @@ function addCustomField() {
     const label = document.getElementById("newFieldLabel").value.trim();
     const type = document.getElementById("newFieldType").value;
     const rawOpts = document.getElementById("newFieldOptions").value;
-    if (!label) return alert("اكتب عنوان الحقل أولاً");
+    if (!label) return alert("اكتب عنوان الحقل");
 
     const fieldObj = { id: "f_" + Date.now(), label, type };
     if (type === "select") {
@@ -455,14 +431,10 @@ function addCustomField() {
     renderBuilderFields();
 }
 
-// تحديد الموقع GPS
 function getCurrentLocation() {
     const accEl = document.getElementById("gpsAcc");
     accEl.textContent = "جاري الرصد...";
-    if (!navigator.geolocation) {
-        accEl.textContent = "غير مدعوم";
-        return;
-    }
+    if (!navigator.geolocation) { accEl.textContent = "غير مدعوم"; return; }
     navigator.geolocation.getCurrentPosition(
         (pos) => {
             document.getElementById("gpsLat").textContent = pos.coords.latitude.toFixed(6);
@@ -471,13 +443,12 @@ function getCurrentLocation() {
         },
         () => {
             accEl.textContent = "تعذر الرصد";
-            alert("تأكد من تفعيل خدمات الموقع لمتصفح Safari من إعدادات الآيفون.");
+            alert("تأكد من تفعيل صلاحية الموقع لمتصفح Safari من إعدادات الآيفون.");
         },
         { enableHighAccuracy: true, timeout: 12000 }
     );
 }
 
-// الخريطة
 function initOrRefreshMap() {
     if (!map && typeof L !== "undefined") {
         map = L.map("map").setView([31.3318, 37.3428], 13);
@@ -497,21 +468,13 @@ function initOrRefreshMap() {
             switchTab("new");
         });
     }
-    if (map) {
-        map.invalidateSize();
-        plotRecordsOnMap();
-    }
+    if (map) { map.invalidateSize(); plotRecordsOnMap(); }
 }
 
 function toggleMapLayer() {
     if (!map) return;
-    if (isSatellite) {
-        map.removeLayer(satTile);
-        streetTile.addTo(map);
-    } else {
-        map.removeLayer(streetTile);
-        satTile.addTo(map);
-    }
+    if (isSatellite) { map.removeLayer(satTile); streetTile.addTo(map); }
+    else { map.removeLayer(streetTile); satTile.addTo(map); }
     isSatellite = !isSatellite;
 }
 
@@ -523,19 +486,15 @@ function plotRecordsOnMap() {
         const lng = parseFloat(r.lng);
         if (!isNaN(lat) && !isNaN(lng)) {
             const color = r.status.includes("مطابق") ? "#10b981" : r.status.includes("مخالفة") ? "#f59e0b" : "#ef4444";
-            const circle = L.circleMarker([lat, lng], {
-                radius: 9, fillColor: color, color: "#fff", weight: 2, fillOpacity: 0.9
-            }).addTo(recordsLayer);
+            const circle = L.circleMarker([lat, lng], { radius: 9, fillColor: color, color: "#fff", weight: 2, fillOpacity: 0.9 }).addTo(recordsLayer);
             circle.bindPopup(`<strong>${r.site}</strong><br>${r.id}<br>${r.status}`);
         }
     });
 }
 
-// معالجة الصور المتعددة وإضافة علامة مائية
 function handlePhotosWatermark(e) {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
-
     files.forEach((file) => {
         const reader = new FileReader();
         reader.onload = (ev) => {
@@ -545,10 +504,8 @@ function handlePhotosWatermark(e) {
                 const scale = img.width > maxW ? maxW / img.width : 1;
                 const w = Math.round(img.width * scale);
                 const h = Math.round(img.height * scale);
-
                 const canvas = document.createElement("canvas");
-                canvas.width = w;
-                canvas.height = h;
+                canvas.width = w; canvas.height = h;
                 const ctx = canvas.getContext("2d");
                 ctx.drawImage(img, 0, 0, w, h);
 
@@ -569,7 +526,7 @@ function handlePhotosWatermark(e) {
 
                 ctx.fillStyle = "#34d399";
                 ctx.font = `${Math.max(11, Math.round(barH * 0.24))}px monospace`;
-                ctx.fillText(`GPS: ${lat}, ${lng}  •  ${nowStr}`, w - 14, h - barH + Math.round(barH * 0.80));
+                ctx.fillText(`GPS: ${lat}, ${lng} • ${nowStr}`, w - 14, h - barH + Math.round(barH * 0.80));
 
                 currentPhotos.push(canvas.toDataURL("image/jpeg", 0.8));
                 renderNewPhotosPreview();
@@ -586,14 +543,8 @@ function renderNewPhotosPreview() {
     currentPhotos.forEach((src, i) => {
         const card = document.createElement("div");
         card.className = "relative rounded-xl overflow-hidden border border-slate-300 bg-white";
-        card.innerHTML = `
-            <img src="${src}" class="w-full h-28 object-cover">
-            <button type="button" class="absolute top-1 left-1 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">حذف</button>
-        `;
-        card.querySelector("button").onclick = () => {
-            currentPhotos.splice(i, 1);
-            renderNewPhotosPreview();
-        };
+        card.innerHTML = `<img src="${src}" class="w-full h-28 object-cover"><button type="button" class="absolute top-1 left-1 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">حذف</button>`;
+        card.querySelector("button").onclick = () => { currentPhotos.splice(i, 1); renderNewPhotosPreview(); };
         grid.appendChild(card);
     });
 }
@@ -601,11 +552,7 @@ function renderNewPhotosPreview() {
 function handleAttachmentUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
-    if (file.size > 6 * 1024 * 1024) {
-        alert("حجم المرفق كبير (الحد الأقصى 6 ميجابايت)");
-        e.target.value = "";
-        return;
-    }
+    if (file.size > 6 * 1024 * 1024) return alert("الحد الأقصى للمرفق 6 ميجابايت");
     const reader = new FileReader();
     reader.onload = (ev) => {
         currentAttachment = { name: file.name, type: file.type, data: ev.target.result };
@@ -616,7 +563,6 @@ function handleAttachmentUpload(e) {
     reader.readAsDataURL(file);
 }
 
-// حفظ سجل جديد
 async function handleSaveRecord(e) {
     e.preventDefault();
     const customAnswers = {};
@@ -627,6 +573,7 @@ async function handleSaveRecord(e) {
 
     const rec = {
         id: generateNextReportId(),
+        appVersion: APP_VERSION,
         timestamp: Date.now(),
         date: new Date().toLocaleString("ar-SA"),
         template: document.getElementById("templateSelect").value,
@@ -660,7 +607,6 @@ async function handleSaveRecord(e) {
     switchTab("records");
 }
 
-// عرض قائمة السجلات
 function renderRecordsList() {
     const query = (document.getElementById("searchRecordsInput").value || "").trim().toLowerCase();
     const statusFilter = document.getElementById("filterStatusSelect").value;
@@ -679,7 +625,7 @@ function renderRecordsList() {
 
     container.innerHTML = filtered.map(r => {
         const badgeColor = r.status.includes("مطابق") ? "bg-emerald-100 text-emerald-800" : r.status.includes("مخالفة") ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800";
-        const photoCount = (r.photos && r.photos.length) || (r.photo ? 1 : 0);
+        const photoCount = (r.photos && r.photos.length) || 0;
         return `
             <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-2">
                 <div class="flex justify-between items-center">
@@ -701,25 +647,18 @@ function renderRecordsList() {
     }).join("");
 }
 
-// بناء التقرير الستاندر (جدول بالأعلى + الصور بالأسفل + ترويسة وتذييل)
 window.openReportModal = function(id) {
     const r = records.find(item => item.id === id);
     if (!r) return;
     activeModalRecordId = id;
 
     document.getElementById("modalReportId").textContent = r.id;
+    document.getElementById("printVersionText").textContent = `الإصدار ${r.appVersion || APP_VERSION}`;
 
-    document.getElementById("printHeaderBox").innerHTML = branding.headerImg
-        ? `<img src="${branding.headerImg}" class="w-full max-h-24 object-contain mx-auto border-b pb-2">`
-        : "";
+    document.getElementById("printHeaderBox").innerHTML = branding.headerImg ? `<img src="${branding.headerImg}" class="w-full max-h-24 object-contain mx-auto border-b pb-2">` : "";
+    document.getElementById("printFooterBox").innerHTML = branding.footerImg ? `<img src="${branding.footerImg}" class="w-full max-h-20 object-contain mx-auto border-t pt-2">` : "";
 
-    document.getElementById("printFooterBox").innerHTML = branding.footerImg
-        ? `<img src="${branding.footerImg}" class="w-full max-h-20 object-contain mx-auto border-t pt-2">`
-        : "";
-
-    const dynRows = Object.entries(r.customFields || {}).map(([k, v]) => `
-        <tr><th>${k}</th><td>${v || "-"}</td></tr>
-    `).join("");
+    const dynRows = Object.entries(r.customFields || {}).map(([k, v]) => `<tr><th>${k}</th><td>${v || "-"}</td></tr>`).join("");
 
     document.getElementById("modalStandardTable").innerHTML = `
         <tbody>
@@ -736,7 +675,7 @@ window.openReportModal = function(id) {
         </tbody>
     `;
 
-    const allPhotos = Array.isArray(r.photos) && r.photos.length ? r.photos : (r.photo ? [r.photo] : []);
+    const allPhotos = Array.isArray(r.photos) ? r.photos : [];
     const photosSection = document.getElementById("modalPhotosSection");
     if (allPhotos.length) {
         photosSection.innerHTML = `
@@ -744,20 +683,17 @@ window.openReportModal = function(id) {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 ${allPhotos.map((src, idx) => `
                     <div class="border border-slate-200 rounded-xl p-1.5 bg-slate-50 text-center">
-                        <img src="${src}" alt="صورة ميدانية ${idx + 1}" class="print-photo-img w-full rounded-lg object-contain mx-auto">
+                        <img src="${src}" alt="صورة ${idx + 1}" class="print-photo-img w-full rounded-lg object-contain mx-auto">
                         <span class="block text-[10px] text-slate-500 mt-1">صورة رقم (${idx + 1})</span>
                     </div>
                 `).join("")}
             </div>
         `;
     } else {
-        photosSection.innerHTML = `<p class="text-xs text-slate-400">لا توجد صور مرفقة بهذا السجل.</p>`;
+        photosSection.innerHTML = `<p class="text-xs text-slate-400">لا توجد صور مرفقة.</p>`;
     }
 
-    const attachHtml = r.attachment
-        ? `<div class="bg-slate-50 p-2.5 rounded-lg border text-xs"><a href="${r.attachment.data}" download="${r.attachment.name}" class="text-sky-700 font-bold underline">تحميل المرفق الداعم: ${r.attachment.name}</a></div>`
-        : "";
-
+    const attachHtml = r.attachment ? `<div class="bg-slate-50 p-2.5 rounded-lg border text-xs"><a href="${r.attachment.data}" download="${r.attachment.name}" class="text-sky-700 font-bold underline">تحميل المرفق: ${r.attachment.name}</a></div>` : "";
     const signHtml = `
         <div class="grid grid-cols-2 gap-4 pt-3 text-center text-xs">
             <div class="border border-dashed border-slate-300 rounded-xl p-3">
@@ -780,7 +716,6 @@ window.closeReportModal = function() {
     activeModalRecordId = null;
 };
 
-// تعديل سجل قائم
 window.openEditModal = function(id) {
     const r = records.find(item => item.id === id);
     if (!r) return;
@@ -796,12 +731,7 @@ window.openEditModal = function(id) {
     const dynBox = document.getElementById("editDynamicFieldsBox");
     dynBox.innerHTML = "";
     Object.entries(r.customFields || {}).forEach(([k, v]) => {
-        dynBox.innerHTML += `
-            <div>
-                <label class="block font-bold text-slate-600 mb-1">${k}</label>
-                <input type="text" data-edit-dyn="${k}" value="${v || ""}" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs">
-            </div>
-        `;
+        dynBox.innerHTML += `<div><label class="block font-bold text-slate-600 mb-1">${k}</label><input type="text" data-edit-dyn="${k}" value="${v || ""}" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs"></div>`;
     });
 
     document.getElementById("editModal").classList.remove("hidden");
@@ -819,9 +749,7 @@ async function handleSaveEdit(e) {
     if (idx === -1) return;
 
     const updatedCustom = { ...(records[idx].customFields || {}) };
-    document.querySelectorAll("[data-edit-dyn]").forEach(inp => {
-        updatedCustom[inp.dataset.editDyn] = inp.value;
-    });
+    document.querySelectorAll("[data-edit-dyn]").forEach(inp => { updatedCustom[inp.dataset.editDyn] = inp.value; });
 
     records[idx] = {
         ...records[idx],
@@ -830,26 +758,24 @@ async function handleSaveEdit(e) {
         inspector: document.getElementById("editInspectorName").value.trim(),
         contractor: document.getElementById("editContractorName").value.trim(),
         notes: document.getElementById("editNotes").value.trim(),
-        customFields: updatedCustom,
-        updatedAt: new Date().toLocaleString("ar-SA")
+        customFields: updatedCustom
     };
 
     await persistRecord(records[idx]);
     renderRecordsList();
     plotRecordsOnMap();
     closeEditModal();
-    alert("تم حفظ التعديلات بنجاح");
+    alert("تم حفظ التعديلات");
 }
 
 window.deleteRecord = async function(id) {
-    if (!confirm("هل تريد حذف هذا السجل نهائياً؟")) return;
+    if (!confirm("حذف هذا السجل نهائياً؟")) return;
     await removeRecordFromDB(id);
     renderRecordsList();
     updateHeaderStats();
     plotRecordsOnMap();
 };
 
-// تصدير ملف Word (.doc) متضمن الترويسة والجدول والصور والتذييل
 function exportRecordWord() {
     const r = records.find(item => item.id === activeModalRecordId);
     if (!r) return;
@@ -858,7 +784,7 @@ function exportRecordWord() {
         `<tr><th style="background:#f1f5f9;border:1px solid #94a3b8;padding:6px;text-align:right;width:30%">${k}</th><td style="border:1px solid #94a3b8;padding:6px;text-align:right">${v || "-"}</td></tr>`
     ).join("");
 
-    const allPhotos = Array.isArray(r.photos) && r.photos.length ? r.photos : (r.photo ? [r.photo] : []);
+    const allPhotos = Array.isArray(r.photos) ? r.photos : [];
     const photosHtml = allPhotos.map((src, i) =>
         `<div style="margin:10px 0;text-align:center;"><img src="${src}" style="max-width:520px;height:auto;border:1px solid #cbd5e1;"><div style="font-size:11px;color:#475569;">صورة رقم (${i + 1})</div></div>`
     ).join("");
@@ -897,22 +823,18 @@ function exportRecordWord() {
     a.click();
 }
 
-// تصدير CSV و JSON
 function exportCSV() {
     if (!records.length) return alert("لا توجد سجلات للتصدير");
     const dynamicKeys = new Set();
     records.forEach(r => Object.keys(r.customFields || {}).forEach(k => dynamicKeys.add(k)));
     const dynArr = Array.from(dynamicKeys);
-
     const headers = ["رقم التقرير", "التاريخ", "النموذج", "الموقع", "الحالة", "المهندس", "المستلم/المقاول", "خط العرض", "خط الطول", "ملاحظات", ...dynArr];
     let csv = "\uFEFF" + headers.map(h => `"${h}"`).join(",") + "\n";
-
     records.forEach(r => {
         const base = [r.id, r.date, r.template, r.site, r.status, r.inspector, r.contractor, r.lat, r.lng, r.notes];
         const dynVals = dynArr.map(k => (r.customFields && r.customFields[k]) ? r.customFields[k] : "");
         csv += [...base, ...dynVals].map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(",") + "\n";
     });
-
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -921,7 +843,7 @@ function exportCSV() {
 }
 
 function backupJSON() {
-    const payload = { exportedAt: new Date().toISOString(), schema, branding, records };
+    const payload = { version: APP_VERSION, exportedAt: new Date().toISOString(), schema, branding, records };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -936,28 +858,16 @@ function restoreJSON(e) {
     reader.onload = async (ev) => {
         try {
             const data = JSON.parse(ev.target.result);
-            if (Array.isArray(data.schema)) {
-                schema = data.schema;
-                saveSchema();
-            }
-            if (data.branding) {
-                branding = { ...branding, ...data.branding };
-                await saveBranding();
-            }
+            if (Array.isArray(data.schema)) { schema = data.schema; saveSchema(); }
+            if (data.branding) { branding = { ...branding, ...data.branding }; await saveBranding(); }
             if (Array.isArray(data.records)) {
                 for (const r of data.records) await persistRecord(r);
                 await loadAllData();
             }
-            renderTemplateSelectors();
-            renderDynamicFormFields();
-            renderBuilderFields();
-            renderBrandingUI();
-            renderRecordsList();
-            updateHeaderStats();
+            renderTemplateSelectors(); renderDynamicFormFields(); renderBuilderFields();
+            renderBrandingUI(); renderRecordsList(); updateHeaderStats();
             alert("تمت استعادة النسخة الاحتياطية بنجاح");
-        } catch (_) {
-            alert("ملف النسخة الاحتياطية غير صالح");
-        }
+        } catch (_) { alert("ملف النسخة الاحتياطية غير صالح"); }
     };
     reader.readAsText(file);
 }
