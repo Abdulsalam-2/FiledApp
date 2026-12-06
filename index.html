@@ -4,11 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <title>FieldGIS Pro v3.2.0</title>
+    <title>FieldGIS Pro v3.3.0</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
         .tab-content { display: none; }
@@ -16,54 +17,17 @@
         #map { height: 60vh; width: 100%; border-radius: 14px; z-index: 1; }
         .std-table { width: 100%; border-collapse: collapse; font-size: 12px; }
         .std-table th, .std-table td { border: 1px solid #94a3b8; padding: 7px 10px; text-align: right; vertical-align: middle; }
-        .std-table th { background-color: #f1f5f9; color: #0f172a; font-weight: 700; width: 28%; }
+        .std-table th { background-color: #f1f5f9; color: #0f172a; font-weight: 700; width: 30%; }
 
         @media print {
-            @page { size: A4 portrait; margin: 0mm; }
-            html, body {
-                background: #ffffff !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                width: 100% !important;
-            }
+            @page { size: A4 portrait; margin: 10mm; }
+            html, body { background: #ffffff !important; margin: 0 !important; padding: 0 !important; }
             body > header, body > main, body > nav, #editModal, .no-print { display: none !important; }
-            #reportModal {
-                position: static !important;
-                display: block !important;
-                background: #ffffff !important;
-                padding: 12mm 14mm !important;
-                margin: 0 !important;
-                overflow: visible !important;
-            }
-            #reportModal > div {
-                max-width: 100% !important;
-                max-height: none !important;
-                box-shadow: none !important;
-                border: none !important;
-                padding: 0 !important;
-                margin: 0 !important;
-                overflow: visible !important;
-            }
-            .std-table { page-break-inside: auto; }
-            .std-table tr { break-inside: avoid; page-break-inside: avoid; }
-            .photo-card-item {
-                break-inside: avoid !important;
-                page-break-inside: avoid !important;
-                display: block !important;
-                margin-bottom: 12px !important;
-                width: 100% !important;
-            }
-            .print-photo-img {
-                max-height: 290px !important;
-                width: auto !important;
-                max-width: 100% !important;
-                display: block !important;
-                margin: 0 auto !important;
-            }
-            .sign-block {
-                break-inside: avoid !important;
-                page-break-inside: avoid !important;
-            }
+            #reportModal { position: static !important; display: block !important; background: #ffffff !important; padding: 0 !important; overflow: visible !important; }
+            #reportModal > div { max-width: 100% !important; max-height: none !important; box-shadow: none !important; border: none !important; padding: 0 !important; }
+            .photo-card-item { break-inside: avoid !important; page-break-inside: avoid !important; }
+            .print-photo-img { max-height: 290px !important; width: auto !important; max-width: 100% !important; }
+            .sign-block { break-inside: avoid !important; page-break-inside: avoid !important; }
         }
     </style>
 </head>
@@ -72,7 +36,7 @@
     <header class="bg-slate-900 text-white p-4 sticky top-0 z-30 shadow-md flex justify-between items-center no-print">
         <div class="flex items-center gap-2">
             <span id="recordCountBadge" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-full text-xs font-bold">0 سجل</span>
-            <span id="appVersionBadge" class="bg-amber-400/20 text-amber-300 border border-amber-400/40 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold">v3.2.0</span>
+            <span id="appVersionBadge" class="bg-amber-400/20 text-amber-300 border border-amber-400/40 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold">v3.3.0</span>
         </div>
         <div class="text-left">
             <h1 class="font-bold text-base">FieldGIS Pro</h1>
@@ -83,9 +47,13 @@
     <main class="p-4 max-w-lg mx-auto space-y-4 no-print">
 
         <section id="tab-new" class="tab-content active space-y-4">
+            <!-- بطاقة GPS -->
             <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
                 <div class="flex justify-between items-center mb-3">
-                    <h2 class="font-bold text-sm text-slate-700">الإحداثيات الجغرافية (GPS)</h2>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" id="chk_gps" class="w-4 h-4 accent-emerald-600 rounded">
+                        <span class="font-bold text-sm text-slate-700">الإحداثيات الجغرافية (GPS)</span>
+                    </label>
                     <div class="flex gap-2">
                         <button type="button" id="btnLocate" class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg text-xs font-bold">موقعي الحالي</button>
                         <button type="button" id="btnOpenMap" class="bg-sky-50 text-sky-700 border border-sky-200 px-3 py-1.5 rounded-lg text-xs font-bold">من الخريطة</button>
@@ -107,24 +75,40 @@
                 </div>
             </div>
 
+            <!-- استمارة الرصد -->
             <form id="inspectionForm" class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3.5">
                 <div class="flex justify-between items-center border-b pb-2">
-                    <h2 class="font-bold text-sm text-slate-700">استمارة الرصد الستاندر</h2>
+                    <div>
+                        <h2 class="font-bold text-sm text-slate-700">استمارة الرصد الستاندر</h2>
+                        <p class="text-[10px] text-slate-400">علامة (✓) تتفعل تلقائياً عند التعبئة لإظهار الخانة بالتقرير</p>
+                    </div>
                     <span id="previewReportId" class="font-mono text-[11px] font-bold text-slate-500">QRENV2026-001</span>
                 </div>
 
+                <!-- النموذج -->
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">النموذج / الفورمة *</label>
+                    <label class="flex items-center gap-2 text-xs font-bold text-slate-700 mb-1 cursor-pointer">
+                        <input type="checkbox" id="chk_template" checked class="w-4 h-4 accent-emerald-600 rounded">
+                        <span>النموذج / الفورمة *</span>
+                    </label>
                     <select id="templateSelect" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm font-semibold"></select>
                 </div>
 
+                <!-- اسم الموقع -->
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">اسم الموقع / المنشأة *</label>
+                    <label class="flex items-center gap-2 text-xs font-bold text-slate-700 mb-1 cursor-pointer">
+                        <input type="checkbox" id="chk_siteName" class="w-4 h-4 accent-emerald-600 rounded">
+                        <span>اسم الموقع / المنشأة *</span>
+                    </label>
                     <input type="text" id="siteName" required placeholder="أدخل اسم الموقع..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm">
                 </div>
 
+                <!-- حالة المطابقة -->
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">حالة المطابقة *</label>
+                    <label class="flex items-center gap-2 text-xs font-bold text-slate-700 mb-1 cursor-pointer">
+                        <input type="checkbox" id="chk_status" checked class="w-4 h-4 accent-emerald-600 rounded">
+                        <span>حالة المطابقة / التقييم *</span>
+                    </label>
                     <select id="statusSelect" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm font-semibold">
                         <option value="مطابق للمواصفات">مطابق للمواصفات</option>
                         <option value="مخالفة / يحتاج صيانة">مخالفة / يحتاج صيانة</option>
@@ -132,27 +116,40 @@
                     </select>
                 </div>
 
+                <!-- الحقول الديناميكية -->
                 <div id="dynamicFieldsContainer" class="space-y-3 pt-1"></div>
 
+                <!-- المفتش والمستلم -->
                 <div class="grid grid-cols-1 gap-3 pt-1 border-t border-slate-100">
                     <div>
-                        <label class="block text-xs font-bold text-slate-600 mb-1">اسم المهندس / المفتش</label>
+                        <label class="flex items-center gap-2 text-xs font-bold text-slate-700 mb-1 cursor-pointer">
+                            <input type="checkbox" id="chk_inspector" checked class="w-4 h-4 accent-emerald-600 rounded">
+                            <span>اسم المهندس / المفتش</span>
+                        </label>
                         <input type="text" id="inspectorName" value="م. عبدالسلام محمد الشراري" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-600 mb-1">اسم المستلم / ممثل المقاول</label>
+                        <label class="flex items-center gap-2 text-xs font-bold text-slate-700 mb-1 cursor-pointer">
+                            <input type="checkbox" id="chk_contractor" class="w-4 h-4 accent-emerald-600 rounded">
+                            <span>اسم المستلم / ممثل الجهة أو المقاول</span>
+                        </label>
                         <input type="text" id="contractorName" placeholder="اختياري..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm">
                     </div>
                 </div>
 
+                <!-- الملاحظات -->
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">ملاحظات فنية</label>
-                    <textarea id="notes" rows="2" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm"></textarea>
+                    <label class="flex items-center gap-2 text-xs font-bold text-slate-700 mb-1 cursor-pointer">
+                        <input type="checkbox" id="chk_notes" class="w-4 h-4 accent-emerald-600 rounded">
+                        <span>الملاحظات والتوصيات الفنية</span>
+                    </label>
+                    <textarea id="notes" rows="2" placeholder="اكتب الملاحظات..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm"></textarea>
                 </div>
 
+                <!-- الصور والمرفقات -->
                 <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-3">
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">صور ميدانية (بصمة توثيق هندسية متكاملة)</label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">صور ميدانية (بصمة توثيق هندسية عالية الوضوح)</label>
                         <input type="file" id="photoInput" accept="image/*" capture="environment" multiple class="w-full text-xs text-slate-500 file:ml-2 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white">
                         <div id="photosPreviewGrid" class="grid grid-cols-1 gap-2 mt-2"></div>
                     </div>
@@ -203,12 +200,9 @@
         <section id="tab-templates" class="tab-content space-y-4">
             <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
                 <div class="flex justify-between items-center border-b pb-2">
-                    <h2 class="font-bold text-sm text-slate-800">قالب الشركة الرسمي (Word الأصلي + ترويسة/تذييل)</h2>
-                    <span id="templateTabVersion" class="text-[11px] font-mono text-slate-500">v3.2.0</span>
+                    <h2 class="font-bold text-sm text-slate-800">قالب الشركة الرسمي (Word + ترويسة وتذييل)</h2>
+                    <span id="templateTabVersion" class="text-[11px] font-mono text-slate-500">v3.3.0</span>
                 </div>
-                <p class="text-[11px] text-slate-600 leading-relaxed">
-                    ارفع ملف <strong>Word (.docx) الأصلي</strong> الخاص بشركتك هنا؛ عند تصدير أي سجل كـ Word سيقوم التطبيق بحقن الجدول والصور داخل ملفك الأصلي مباشرة مع الحفاظ على ترويسته وتذييله بنسبة 100%. وللطباعة/PDF، ارفع أيضاً صورة الترويسة والتذييل.
-                </p>
                 <div class="space-y-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div>
                         <label class="block text-xs font-bold text-emerald-800 mb-1">1. قالب ملف Word الرسمي الأصلي (.docx)</label>
@@ -219,12 +213,12 @@
                         </div>
                     </div>
                     <div class="border-t pt-2">
-                        <label class="block text-xs font-bold text-slate-700 mb-1">2. صورة الترويسة العلوية للطباعة/PDF (Header)</label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">2. صورة الترويسة العلوية للـ PDF (Header)</label>
                         <input type="file" id="headerImgInput" accept="image/*" class="w-full text-xs text-slate-500 file:ml-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-sky-600 file:text-white">
                         <img id="headerPreview" class="hidden mt-2 w-full max-h-24 object-contain rounded border bg-white p-1">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">3. صورة التذييل السفلي للطباعة/PDF (Footer)</label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">3. صورة التذييل السفلي للـ PDF (Footer)</label>
                         <input type="file" id="footerImgInput" accept="image/*" class="w-full text-xs text-slate-500 file:ml-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-sky-600 file:text-white">
                         <img id="footerPreview" class="hidden mt-2 w-full max-h-24 object-contain rounded border bg-white p-1">
                     </div>
@@ -271,24 +265,24 @@
     <!-- نافذة التقرير القياسي -->
     <div id="reportModal" class="fixed inset-0 bg-black/65 z-50 hidden flex items-center justify-center p-3">
         <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-4 shadow-2xl">
-            <div id="printArea" class="space-y-4">
+            <div id="printArea" class="bg-white space-y-4">
                 <div id="printHeaderBox"></div>
                 <div class="flex justify-between items-center border-b-2 border-slate-800 pb-2">
                     <div>
                         <h2 class="font-bold text-base text-slate-900">تقرير رصد وتفتيش ميداني</h2>
-                        <p id="printVersionText" class="text-[11px] text-slate-500">الإصدار v3.2.0</p>
+                        <p id="printVersionText" class="text-[11px] text-slate-500">نموذج قياسي موحد — v3.3.0</p>
                     </div>
                     <span id="modalReportId" class="font-mono text-xs font-bold bg-slate-100 px-3 py-1 rounded border border-slate-300"></span>
                 </div>
                 <div>
                     <table id="modalStandardTable" class="std-table"></table>
                 </div>
-                <div id="modalPhotosSection" class="space-y-2 pt-1"></div>
+                <div id="modalPhotosSection" class="space-y-3 pt-1"></div>
                 <div id="modalFooterExtras" class="space-y-2 pt-1"></div>
                 <div id="printFooterBox" class="pt-2"></div>
             </div>
             <div class="flex flex-wrap gap-2 pt-3 border-t no-print">
-                <button type="button" id="btnPrintReport" class="flex-1 bg-emerald-600 text-white py-2.5 px-3 rounded-xl text-xs font-bold">طباعة / PDF</button>
+                <button type="button" id="btnDownloadCleanPDF" class="flex-1 bg-emerald-600 text-white py-2.5 px-3 rounded-xl text-xs font-bold">تنزيل PDF نظيف (بدون روابط)</button>
                 <button type="button" id="btnExportWord" class="bg-sky-700 text-white py-2.5 px-3 rounded-xl text-xs font-bold">تصدير Word (.docx)</button>
                 <button type="button" id="btnEditFromModal" class="bg-amber-500 text-white py-2.5 px-3 rounded-xl text-xs font-bold">تعديل</button>
                 <button type="button" id="btnCloseReportModal" class="bg-slate-200 text-slate-800 py-2.5 px-4 rounded-xl text-xs font-bold">إغلاق</button>
@@ -341,6 +335,6 @@
         <button type="button" data-tab="templates" class="nav-btn text-slate-400 text-xs">النماذج</button>
     </nav>
 
-    <script src="app.js?v=3.2.0"></script>
+    <script src="app.js?v=3.3.0"></script>
 </body>
 </html>
